@@ -52,9 +52,11 @@ export class DriveService {
       this.state.set(`Conexión cerrada (${e?.code ?? 'sin código'})`);
     };
   }
+  responseExponent=1;
+  shape(value:number){const v=Math.max(-1,Math.min(1,value));return Math.sign(v)*Math.pow(Math.abs(v),this.responseExponent);}
   setCommand(linear:number,angular:number,power:number) {
     if(![linear,angular,power].every(Number.isFinite))return;
-    this.command={linear:Math.max(-1,Math.min(1,linear)),angular:Math.max(-1,Math.min(1,angular)),power:Math.round(Math.max(20,Math.min(255,power)))};
+    this.command={linear:this.shape(linear),angular:this.shape(angular),power:Math.round(Math.max(20,Math.min(255,power)))};
     if(this.held)this.send();
   }
   hold(inputLeaseMs?:number) {

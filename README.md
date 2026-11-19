@@ -104,3 +104,11 @@ Planificación de interfaz: decisiones, inventario de funcionalidades y pregunta
 
 
 Ajustes de traccion del 20/10/2026 (pendientes de carga y prueba fisica): [detalle y calibracion](arduino/TRACTION.md).
+
+### Perfiles de respuesta en modo experto
+
+En Conducción → Experto → Respuesta y tracción se ajusta una curva común para avance y giro: reactiva, lineal o progresiva. Se aplica en la UI, después de la zona muerta del HOTAS y antes de enviar las órdenes. Los extremos y cero se conservan; teclado y presets al 100 % no cambian. El simulador del gráfico no conduce el rover.
+
+La referencia PWM a orden 40 (inicial 48) y la subida cada 50 ms (inicial 6) son borradores para la futura integración de firmware: se guardan pero no se transmiten. La referencia no es un piso fijo de PWM. No se modificó firmware ni protocolo.
+
+Editar parámetros, restaurar valores o cargar/guardar un perfil detiene y desactiva HOTAS. Los perfiles se guardan en localStorage del navegador (hasta 100); guardar el mismo nombre lo reemplaza. Al abrir la UI se usa la curva lineal, sin cargar automáticamente un perfil. No incluyen asignaciones HOTAS ni zona muerta.

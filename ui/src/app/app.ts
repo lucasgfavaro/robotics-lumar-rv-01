@@ -23,7 +23,40 @@ export class App {
   readonly pressing=signal(false);
   readonly arrows=signal<string[]>([]);
   private pointer:number|null=null;
+  tuning={response:0,minimumPwm:48,rampStep:6};
+  profileName='Mi ajuste';
+  profiles: {name:string;response:number;minimumPwm:number;rampStep:number}[]=[];
+  profileMessage='';
+  previewInput=0.2;
+  get exponent(){return Math.pow(3,this.tuning.response);}
+  curve(value:number){return Math.pow(value,this.exponent);}
+  get curvePoints(){return Array.from({length:101},(_,i)=>`${30+i*2.4},${180-this.curve(i/100)*150}`).join(' ');}
+  get responseLabel(){return this.tuning.response<0?'Reactiva':this.tuning.response>0?'Progresiva':'Lineal';}
+  tuningChanged(){
+    this.release();
+    const bound=(v:number,lo:number,hi:number,fallback:number)=>Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):fallback;
+    this.tuning={response:bound(Number(this.tuning.response),-1,1,0),minimumPwm:Math.round(bound(Number(this.tuning.minimumPwm),0,255,48)),rampStep:Math.round(bound(Number(this.tuning.rampStep),1,50,6))};
+    this.drive.responseExponent=this.exponent;
+    this.profileMessage='Ajuste editado. Guardá el perfil para conservarlo.';
+  }
+  saveProfile(){
+    const name=this.profileName.trim().slice(0,40);if(!name){this.profileMessage='Ingresá un nombre.';return;}
+    this.tuningChanged();
+    const next=[...this.profiles.filter(p=>p.name!==name),{name,...this.tuning}].slice(-100);
+    try{window.localStorage.setItem('lumar.driveProfiles.v1',JSON.stringify(next));this.profiles=next;this.profileMessage='Perfil guardado en este navegador.';}
+    catch{this.profileMessage='No se pudo guardar en este navegador.';}
+  }
+  loadProfile(name:string){
+    const p=this.profiles.find(p=>p.name===name);if(!p)return;
+    this.profileName=name;this.tuning={response:p.response,minimumPwm:p.minimumPwm,rampStep:p.rampStep};this.tuningChanged();
+    this.profileMessage='Perfil cargado. Volvé a habilitar la conducción para mover.';
+  }
+  resetTuning(){this.tuning={response:0,minimumPwm:48,rampStep:6};this.tuningChanged();}
   constructor(){
+    try{
+      const saved=JSON.parse(window.localStorage.getItem('lumar.driveProfiles.v1')??'[]');
+      if(Array.isArray(saved))this.profiles=saved.filter(p=>p && typeof p.name==='string' && p.name.trim() && p.name.length<=40 && Number.isFinite(p.response) && p.response>=-1 && p.response<=1 && Number.isInteger(p.minimumPwm) && p.minimumPwm>=0 && p.minimumPwm<=255 && Number.isInteger(p.rampStep) && p.rampStep>=1 && p.rampStep<=50).filter((p,i,all)=>all.findIndex(q=>q.name===p.name)===i).slice(0,100);
+    }catch{this.profileMessage='No se pudieron leer los perfiles guardados.';}
     window.addEventListener('blur',()=>this.release());
     window.addEventListener('pointerup',()=>this.releasePointer());
     window.addEventListener('keydown',e=>this.keyDown(e));

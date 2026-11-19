@@ -67,3 +67,24 @@ app.keyDown(key);assert.equal(holds,1,'Joystick identification must not drive');
 app.changeView('drive');app.keyDown(key);assert.equal(holds,2);
 app.changeMode();assert.equal(app.arrows().length,0);assert.equal(stops,3);assert.equal(app.expert(),true);
 console.log('PASS: screen and mode changes stop motion; joystick identification ignores driving keys');
+// Curves preserve stop, direction and full scale; STOP bypasses shaping.
+for(const exponent of [1/3,1,3]){
+ service.responseExponent=exponent;
+ for(const value of [-1,-.2,0,.2,1]){
+  const shaped=service.shape(value);
+  assert.ok(Math.abs(shaped)<=1);
+  assert.equal(Math.sign(shaped),Math.sign(value));
+ }
+ assert.equal(service.shape(0),0);assert.equal(service.shape(1),1);assert.equal(service.shape(-1),-1);
+}
+service.responseExponent=1/3;assert.ok(service.shape(.2)>.2);
+service.responseExponent=3;assert.ok(service.shape(.2)<.2);
+service.connect('ws://test');socket=Socket.last;open();service.setCommand(.2,-.2,80);service.hold();service.stop();
+assert.equal(socket.sent.at(-1).linear,0);assert.equal(socket.sent.at(-1).angular,0);
+const storage=new Map();appContext.window.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
+app.tuning={response:-1,minimumPwm:60,rampStep:8};app.profileName='Prueba';
+const stopsBefore=stops;app.saveProfile();assert.ok(stops>stopsBefore);assert.equal(app.profiles.length,1);
+app.resetTuning();assert.equal(app.exponent,1);app.loadProfile('Prueba');assert.equal(app.tuning.minimumPwm,60);assert.equal(fakeDrive.responseExponent,1/3);
+const restored=new appContext.exports.App();assert.equal(restored.profiles.length,1);assert.equal(restored.tuning.response,0,'Saved profiles must not auto-activate');
+app.tuning={response:NaN,minimumPwm:999,rampStep:-1};app.tuningChanged();assert.equal(app.tuning.response,0);assert.equal(app.tuning.minimumPwm,255);assert.equal(app.tuning.rampStep,1);
+console.log('PASS: response curves, STOP, profile persistence and parameter bounds');

@@ -39,6 +39,44 @@
           <p class="hint" role="status">{{hotas.message()}}</p>
           @if(expert()) {<button class="text-button" (click)="changeView('joystick')">Configurar e identificar joystick ↗</button>}
         </section>
+        @if(expert()) {
+          <section class="panel tuning-panel" aria-label="Respuesta y tracción">
+            <div class="panel-heading"><h2>Respuesta y tracción</h2><span class="tag">EXPERTO</span></div>
+            <p class="hint">Editar o cargar ajustes detiene la conducción y desactiva HOTAS.</p>
+            <label for="response">Curva del mando <strong>{{responseLabel}}</strong></label>
+            <input id="response" type="range" min="-1" max="1" step="0.05" [(ngModel)]="tuning.response" (ngModelChange)="tuningChanged()">
+            <div class="curve-scale"><span>Reactiva</span><span>Lineal</span><span>Progresiva</span></div>
+            <p class="hint">Activa en avance y giro, después de la zona muerta del HOTAS. Cero y recorrido completo conservan su valor.</p>
+            <svg viewBox="0 0 300 215" role="img" aria-label="Entrada del mando a orden de salida">
+              <path d="M30 30V180H270 M30 180L270 30" class="curve-guide"/>
+              <polyline [attr.points]="curvePoints" class="response-curve"/>
+              <circle [attr.cx]="30+previewInput*240" [attr.cy]="180-curve(previewInput)*150" r="5" class="curve-point"/>
+              <text x="30" y="200">0</text><text x="245" y="200">100 %</text><text x="4" y="25">Salida</text><text x="115" y="212">Entrada</text>
+            </svg>
+            <label for="preview-input">Simular entrada <strong>{{(previewInput*100).toFixed(0)}} % → {{(curve(previewInput)*100).toFixed(0)}} %</strong></label>
+            <input id="preview-input" type="range" min="0" max="1" step="0.01" [(ngModel)]="previewInput">
+            <p class="hint">Simulación sin movimiento. Orden antes de mezclar avance/giro; no es el PWM real.</p>
+            <div class="firmware-settings">
+              <span class="tag">PENDIENTE DE FIRMWARE</span>
+              <label for="minimum-pwm">Referencia PWM a orden 40 <strong>{{tuning.minimumPwm}} / 255</strong></label>
+              <input id="minimum-pwm" type="range" min="0" max="255" step="1" [(ngModel)]="tuning.minimumPwm" (ngModelChange)="tuningChanged()">
+              <p class="hint">Borrador común para ruedas y sentidos. Hoy: 48 PWM a orden 40, interpolando desde cero. No es un piso fijo de movimiento.</p>
+              <label for="ramp-step">Subida PWM cada 50 ms <strong>{{tuning.rampStep}}</strong></label>
+              <input id="ramp-step" type="range" min="1" max="50" step="1" [(ngModel)]="tuning.rampStep" (ngModelChange)="tuningChanged()">
+              <div class="curve-scale"><span>Más suave</span><span>Más rápida</span></div>
+              <p class="hint">Hoy: 6 PWM cada 50 ms. Estos dos valores se guardan en perfiles, pero todavía no se envían a las placas.</p>
+            </div>
+            <label for="profile-name">Nombre del perfil</label><input id="profile-name" maxlength="40" [(ngModel)]="profileName">
+            <div class="profile-actions"><button (click)="saveProfile()">Guardar perfil</button><button (click)="resetTuning()">Valores iniciales</button></div>
+            <label for="saved-profile">Cargar perfil</label>
+            <select id="saved-profile" #savedProfile (change)="loadProfile(savedProfile.value); savedProfile.value=''">
+              <option value="">Elegir perfil…</option>
+              @for(profile of profiles; track profile.name){<option [value]="profile.name">{{profile.name}}</option>}
+            </select>
+            <p class="hint" role="status">{{profileMessage}}</p>
+            <p class="hint">Al abrir se usa la curva lineal. Cargá un perfil para aplicarlo. Guardar con el mismo nombre reemplaza ese perfil.</p>
+          </section>
+        }
         <section class="panel motor-panel">
           <div class="panel-heading"><h2>Rover</h2><span class="tag">{{drive.telemetry()?.active ? 'ORDEN ACTIVA' : 'EN REPOSO'}}</span></div>
           <div class="rover-graphic" aria-label="Ruedas: color según PWM informado por lateral">
