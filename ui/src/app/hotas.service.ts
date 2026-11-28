@@ -12,10 +12,12 @@ export class HotasService {
   readonly linear=signal(0);
   readonly angular=signal(0);
   readonly power=signal(20);
-  joystick=0; throttle=0; forwardAxis=1; turnAxis=5; throttleAxis=2; enableButton=5;
+  readonly drivingView=signal(true);
+  readonly keyboardInUse=signal(false);
+  joystick=0; throttle=0; forwardAxis=1; turnAxis=0; throttleAxis=2;
   invertForward=true; invertTurn=true; invertThrottle=true; deadzone=0.12;
   private identities:string[]=[];
-  private ready=false;
+  private commanding=false;
   private lastPoll=0;
   constructor(){
     const timer=setInterval(()=>this.poll(),100);
@@ -35,18 +37,11 @@ export class HotasService {
       document.removeEventListener('visibilitychange',hidden);
     });
   }
-  arm(){
-    if(this.drive.state()!=='Conectado')return;
-    const pads=this.devices();
-    const stick=pads.find(p=>p.index===this.joystick), throttle=pads.find(p=>p.index===this.throttle);
-    if(!stick || !throttle){this.message.set('Seleccioná dispositivos detectados.');return;}
-    this.drive.stop();this.identities=[stick.id,throttle.id];this.ready=false;
-    this.enabled.set(true);this.message.set('Centrar ambos ejes del joystick y soltar el botón de habilitación.');
-  }
   disarm(){
-    const owned=this.enabled();this.enabled.set(false);this.moving.set(false);this.ready=false;
+    const owned=this.commanding;this.commanding=false;
+    this.enabled.set(false);this.moving.set(false);
     if(owned)this.drive.stop();
-    this.message.set('HOTAS desactivado. Activá para volver a usarlo.');
+    this.message.set('Centrá el joystick para habilitar.');
   }
   private poll(){
     const now=Date.now();
@@ -63,15 +58,14 @@ export class HotasService {
     const stick=pads[this.joystick], throttle=pads[this.throttle];
     const axis=stick?.axes[this.forwardAxis], powerAxis=throttle?.axes[this.throttleAxis];
     const turnAxis=stick?.axes[this.turnAxis];
-    const button=stick?.buttons[this.enableButton];
-    if(!stick?.connected || !throttle?.connected || !button ||
+    if(!stick?.connected || !throttle?.connected ||
       !Number.isFinite(axis) || !Number.isFinite(turnAxis) || !Number.isFinite(powerAxis) ||
       !Number.isFinite(this.deadzone) || this.deadzone<0 || this.deadzone>=1 ||
       this.forwardAxis===this.turnAxis ||
       (this.joystick===this.throttle && (this.forwardAxis===this.throttleAxis || this.turnAxis===this.throttleAxis))){
       this.linear.set(0);this.angular.set(0);this.power.set(20);
       if(this.enabled())this.disarm();
-      this.message.set('Verificá dispositivos, ejes y botón. Si no aparece el X52, presioná un botón.');return;
+      this.message.set('Verificá dispositivos y ejes. Si no aparece el X52, presioná un botón para detectarlo.');return;
     }
     const raw=Math.max(-1,Math.min(1,axis!))*(this.invertForward?-1:1);
     const linear=Math.abs(raw)<=this.deadzone?0:Math.sign(raw)*(Math.abs(raw)-this.deadzone)/(1-this.deadzone);
@@ -80,19 +74,30 @@ export class HotasService {
     const throttleValue=Math.max(-1,Math.min(1,powerAxis!))*(this.invertThrottle?-1:1);
     const power=Math.round(20+(throttleValue+1)/2*235);
     this.linear.set(linear);this.angular.set(angular);this.power.set(power);
-    if(!this.enabled())return;
-    if(document.hidden || !document.hasFocus() || this.drive.state()!=='Conectado' ||
-      stick.id!==this.identities[0] || throttle.id!==this.identities[1]){this.disarm();return;}
-    if(!this.ready){
-      if(!button.pressed && linear===0 && angular===0){this.ready=true;this.message.set('Listo. Mantené el botón elegido para mover.');}
+    if(this.keyboardInUse() || !this.drivingView() || document.hidden || !document.hasFocus() || this.drive.state()!=='Conectado'){
+      if(this.enabled())this.disarm();
       return;
     }
-    if(!button.pressed){
-      this.drive.stop();this.moving.set(false);this.message.set('Detenido · botón de habilitación suelto');return;
+    if(this.commanding && !this.drive.isHolding())this.disarm();
+    if(!this.enabled()){
+      if(linear===0 && angular===0){
+        this.identities=[stick.id,throttle.id];
+        this.enabled.set(true);
+        this.message.set('Listo. Mové la palanca para conducir.');
+      }else this.message.set('Centrá el joystick para habilitar.');
+      return;
+    }
+    if(stick.id!==this.identities[0] || throttle.id!==this.identities[1]){this.disarm();return;}
+    if(linear===0 && angular===0){
+      if(this.commanding)this.drive.stop('joystick centrado');
+      this.commanding=false;this.moving.set(false);this.message.set('Detenido · joystick centrado');return;
     }
     this.drive.setCommand(linear,angular,power);
-    this.drive.hold(250);this.moving.set(linear!==0 || angular!==0);
-    this.message.set(linear===0 && angular===0?'Detenido · joystick centrado':'Control HOTAS activo');
+    this.drive.hold(250);
+    this.commanding=this.drive.isHolding();
+    this.moving.set(this.commanding);
+    if(this.commanding)this.message.set('Control HOTAS activo');
+    else this.disarm();
   }
 }
 

@@ -27,6 +27,8 @@
 const int8_t ENCODER_M1_DIRECTION=-1;
 const int8_t ENCODER_M2_DIRECTION=ROVER_I2C_ADDRESS==0x10 ? -1 : 1;
 volatile int16_t requested=0;
+volatile int16_t requestedReference=-1;
+volatile uint8_t requestedRamp=rover::DEFAULT_RAMP_STEP;
 volatile uint32_t receivedAt=0;
 volatile bool received=false;
 traction::Wheel wheels[2];
@@ -38,17 +40,22 @@ uint32_t lastEncoderSnapshot=0;
 void requestEncoders(){Wire.write(encoderPacket,rover::ENCODER_PACKET_SIZE);}
 void snapshotEncoders(){
   uint8_t packet[rover::ENCODER_PACKET_SIZE];
-  rover::encodeEncoders(packet,encoderM1Count,encoderM2Count,millis());
+  rover::encodeEncoders(packet,rover::TUNING_VERSION,encoderM1Count,encoderM2Count,millis());
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE){for(uint8_t i=0;i<rover::ENCODER_PACKET_SIZE;++i)encoderPacket[i]=packet[i];}
 }
 uint8_t prev1=0, prev2=0;
 const int8_t encoderTable[16]={0,-1,1,0,1,0,0,-1,-1,0,0,1,0,1,-1,0};
 void receiveCommand(int count) {
-  uint8_t p[4]; int n=0;
-  while(Wire.available()) { uint8_t b=Wire.read(); if(n<4) p[n]=b; ++n; }
+  uint8_t p[rover::TUNED_PACKET_SIZE]; int n=0;
+  while(Wire.available()) { uint8_t b=Wire.read(); if(n<int(sizeof(p))) p[n]=b; ++n; }
   int16_t speed;
-  if(count!=4 || n!=4 || !rover::decode(p,speed)) { requested=0; received=false; return; }
-  requested=speed; receivedAt=millis(); received=true;
+  uint8_t reference=0, ramp=rover::DEFAULT_RAMP_STEP;
+  const bool tuned=n==rover::TUNED_PACKET_SIZE;
+  const bool valid=count==n && (tuned ? rover::decodeTuned(p,speed,reference,ramp) :
+                               n==rover::SPEED_PACKET_SIZE && rover::decode(p,speed));
+  if(!valid) { requested=0; received=false; return; }
+  requested=speed; requestedReference=tuned ? int16_t(reference) : -1;
+  requestedRamp=ramp; receivedAt=millis(); received=true;
 }
 void motor(uint8_t rpwm,uint8_t lpwm,uint8_t ren,uint8_t len,int16_t speed) {
   // Clear both directions before applying the new direction.
@@ -76,14 +83,17 @@ void setup() {
   Serial.print("I2C: 0x"); Serial.println(ROVER_I2C_ADDRESS,HEX);
   Serial.println("Pinout: UNIFICADO 2026-10-12");
   Serial.println("Encoders: avance positivo - 2026-10-12");
-  Serial.println("Traccion: PWM por rueda + feedback configurable - 2026-10-20");
+  Serial.println("Traccion: I2C v2 - referencia PWM y rampa configurables");
 }
 void loop() {
   uint8_t a=encoder(PIN_M1_ENCODER_A,PIN_M1_ENCODER_B),b=encoder(PIN_M2_ENCODER_A,PIN_M2_ENCODER_B);
   encoderM1Count+=ENCODER_M1_DIRECTION*encoderTable[(prev1<<2)|a]; prev1=a;
   encoderM2Count+=ENCODER_M2_DIRECTION*encoderTable[(prev2<<2)|b]; prev2=b;
-  int16_t speed; uint32_t last; bool valid;
-  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { speed=requested; last=receivedAt; valid=received; }
+  int16_t speed,reference; uint8_t ramp; uint32_t last; bool valid;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    speed=requested; reference=requestedReference; ramp=requestedRamp;
+    last=receivedAt; valid=received;
+  }
   if(!valid || rover::expired(millis(),last)) speed=0;
   uint32_t now=millis();
   if(!speed){
@@ -98,7 +108,7 @@ void loop() {
     for(uint8_t i=0;i<2;++i){
       int32_t delta=int32_t(rover::signedCount(counts[i]-previousCounts[i]));
       previousCounts[i]=counts[i];
-      output[i]=wheels[i].update(speed,delta,elapsed,now,WHEEL_CAL[i]);
+      output[i]=wheels[i].update(speed,delta,elapsed,now,WHEEL_CAL[i],reference,ramp);
     }
     if(output[0]!=appliedM1){motor(PIN_M1_RPWM,PIN_M1_LPWM,PIN_M1_REN,PIN_M1_LEN,output[0]);appliedM1=output[0];}
     if(output[1]!=appliedM2){motor(PIN_M2_RPWM,PIN_M2_LPWM,PIN_M2_REN,PIN_M2_LEN,output[1]);appliedM2=output[1];}

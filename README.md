@@ -22,7 +22,7 @@ Abrir cada sketch desde su carpeta completa, con sus headers. Las dos Minis comp
 
 Única estructura activa: `arduino/`. Editar directamente los sketches de cada placa. Mantener sincronizada la lógica de las Minis, conservando el `board_config.h` propio de cada lateral (dirección I2C y signos de encoder). Cada sketch tiene sus headers locales para Arduino IDE. No hay paso de regeneración.
 
-Serial a 115200 y RESET permiten comprobar placa y versión. Las Minis actuales muestran `Pinout: UNIFICADO 2026-10-12` y `Encoders: avance positivo - 2026-10-12`.
+Serial a 115200 y RESET permiten comprobar placa y versión. Las Minis identifican su lateral y muestran `Traccion: I2C v2`. El gateway muestra `VERSION: respuesta configurable I2C v2`.
 
 Arduino IDE: instalar **WebSockets de Markus Sattler (Links2004), 2.7.2**, y **ArduinoJson de Benoit Blanchon, 6.21.5**, para la versión actual. `WebSocketsServer.h` pertenece a WebSockets, no a ArduinoWebsockets. `util/atomic.h` requiere seleccionar la placa AVR de la Mini. El proyecto se mantiene exclusivamente para Arduino IDE.
 
@@ -66,25 +66,25 @@ npm.cmd ci
 npm.cmd exec --yes --package=node@22.22.3 -- node node_modules/@angular/cli/bin/ng.js serve
 ```
 
-Abrir `http://localhost:4200` y conectar al WebSocket. No hace falta reinstalar dependencias por cada cambio de HTML/CSS. La UI sigue el boceto de draw.io, con modos minimalista/experto y pantalla Joystick independiente. Barra superior: conexión, Conectar/Desconectar, selector de modo y PARAR. Controles y rover a la izquierda; cámara a la derecha, pendiente de transmisión. Adaptada a 3440 × 1440: usa todo el ancho y la altura del navegador, con columna izquierda ampliada y scroll interno cuando hace falta. Las ruedas tienen flechas grandes animadas según encoders y color según PWM informado por lateral; no hay banner de movimiento. Experto agrega conteos, pulsos/s, antigüedad y estado por lateral. LiDAR queda para más adelante.
+Abrir `http://localhost:4200` y conectar al WebSocket. No hace falta reinstalar dependencias por cada cambio de HTML/CSS. La UI muestra la vista Experto y una pantalla Joystick independiente. La barra superior incluye la URL del WebSocket, el botón de encendido para conectar o desconectar y el botón PARAR. Conducción y telemetría comparten un panel. Los ajustes de tracción están debajo del rover, las dos vistas de cámara están en el centro y el registro exportable ocupa la columna derecha. Se puede pausar la captura y exportar el historial guardado. En pantallas angostas, los paneles se apilan. Las ruedas tienen flechas grandes animadas según encoders y color según PWM informado por lateral; no hay banner de movimiento. La telemetría muestra conteos, pulsos/s y estado por lateral. LiDAR queda para más adelante.
 
-Flechas: arriba avanza, abajo retrocede, izquierda/derecha giran; permite combinar avance y giro. Esc detiene. El diagrama ilumina las flechas. Los presets seleccionan dirección; el botón de movimiento debe mantenerse presionado. Soltar o perder foco detiene. Los campos editables no deben activar movimiento con flechas.
+Flechas: arriba avanza, abajo retrocede, izquierda/derecha giran; permite combinar avance y giro. Esc detiene. El dibujo ilumina la dirección de la orden enviada y muestra la velocidad medida junto a cada rueda. El teclado queda disponible con el HOTAS conectado y toma el control mientras mantenés las flechas. Soltar o perder foco detiene. Los campos editables no deben activar movimiento con flechas.
 
-Potencia seleccionable 20..255: por debajo de 20 el usuario indicó que no avanza. Es un límite de potencia; no garantiza que cada salida mezclada tenga al menos 20. No son m/s.
+Potencia seleccionable 20..255: por debajo de 20 el usuario indicó que no avanza. Escala la orden antes de que las Minis calculen el PWM por rueda. Al girar el mixer puede enviar órdenes menores que 20 al lateral interior.
 
-HOTAS X52: joystick controla avance y giro, throttle potencia. Dispositivos/ejes/botón configurables; valores iniciales avance Y=1, giro por rotación=5, throttle=2, habilitación pinky=5; giro y pinky identificados por el usuario. Después de activar, centrar joystick y soltar botón; luego mantener el botón elegido para mover. Zona muerta inicial 0,12. Configuración no persistida. La pantalla Joystick permite configurar e identificar ejes y botones sin conducir ni conectar el rover; HOTAS se activa desde Conducción. Cambiar pantalla o modo detiene y desactiva HOTAS. Ver `ui/HOTAS.md`.
+HOTAS X52: joystick controla avance y giro, throttle potencia. Dispositivos y ejes configurables. Valores iniciales avance Y=1, giro lateral X=0 y throttle=2. En Conducción, el HOTAS se habilita automáticamente al centrar el joystick. Mové la palanca para conducir y volvé al centro para detenerte. Zona muerta inicial 0,12. Configuración no persistida. La pantalla Joystick permite configurar e identificar ejes y botones sin conducir ni conectar el rover; Al cambiar de pantalla o modo se detiene el mando y se vuelve a requerir posición neutra. Ver `ui/HOTAS.md`.
 
 ## Movimiento, telemetría y seguridad
 
 Comando WebSocket: `{"type":"drive","linear":0.8,"angular":0.2,"power":200,"seq":152}`. Linear y angular -1..1; angular positivo significa izquierda. Mixer progresivo: durante traslacion reduce el lateral interior hasta detenerlo con giro maximo; sin traslacion conserva el pivote. Ver arduino/TRACTION.md. La ESP aplica ajustes físicos del montaje: LEFT_DIRECTION=1, RIGHT_DIRECTION=-1, FORWARD_DIRECTION=-1, TURN_DIRECTION=-1. Conservarlos: no corregir nuevamente la dirección de motores para cambiar el signo de encoders.
 
-I²C movimiento: cuatro bytes [versión 1, velocidad signed int16 little endian, XOR]. Cada Mini recibe el comando de su lateral y aplica compensacion y rampa independientes por motor. Feedback proporcional implementado pero desactivado hasta calibrar; ver arduino/TRACTION.md.
+I²C movimiento con ajustes: seis bytes [versión 2, velocidad signed int16 little endian, referencia PWM, paso de rampa, XOR]. STOP y clientes WebSocket anteriores conservan el formato de cuatro bytes. Cada Mini aplica la rampa por motor. El feedback proporcional sigue desactivado hasta calibrar.
 
-Encoders: contadores de 32 bits por polling, snapshot cada 10 ms; respuesta I²C de 14 bytes con versión 1, dos contadores, uptime y XOR. La ESP consulta cada 200 ms y calcula pulsos/s. /health y WebSocket incluyen `encoders.left/right` con valid, m1Ticks, m2Ticks, m1Pps, m2Pps, ageMs y miniUptimeMs cuando la lectura es válida. Una primera muestra puede tener velocidad nula; fallo o lectura antigua se presenta como no disponible, no como cero.
+Encoders: contadores de 32 bits por polling, snapshot cada 10 ms; respuesta I²C de 14 bytes con versión, dos contadores, uptime y XOR. Las Minis nuevas informan versión 2 y la ESP interpreta ambas versiones. La ESP consulta cada 200 ms y calcula pulsos/s. /health y WebSocket incluyen `encoders.left/right` con valid, protocolVersion, m1Ticks, m2Ticks, m1Pps, m2Pps, ageMs y miniUptimeMs cuando la lectura es válida. Una primera muestra puede tener velocidad nula; fallo o lectura antigua se presenta como no disponible, no como cero.
 
 Signos corregidos según prueba física del usuario: izquierda M1=-1, M2=-1; derecha M1=-1, M2=+1. Avanzar aumenta los contadores, retroceder los reduce. El signo de pulsos/s indica el sentido actual; el conteo acumulado puede seguir negativo aunque la rueda esté avanzando. Se reinicia al reiniciar la Mini. Cero no distingue reposo de encoder desconectado. No hay RPM ni distancia calibradas; el polling puede perder transiciones a alta velocidad.
 
-Watchdogs de movimiento: ESP y Minis 300 ms. UI manda órdenes activas cada 100 ms y corta ante falta de estado por 600 ms. HOTAS renueva habilitación de 250 ms. No hay reanudación automática al reconectar. Un controlador a la vez. Falta de izquierda detiene ambos laterales; derecha ausente todavía permite operar izquierda. Detener elimina potencia, no garantiza frenado mecánico instantáneo. Sin autenticación/TLS; uso en red local de pruebas.
+Watchdogs de movimiento: ESP y Minis 300 ms. La UI detiene el mando tras 600 ms sin telemetría y cierra el WebSocket tras 3 s sin estado. Cuando vuelve la telemetría, hace falta volver a accionar el mando. HOTAS renueva habilitación de 250 ms. Un controlador a la vez. Falta de izquierda detiene ambos laterales; derecha ausente todavía permite operar izquierda. Detener elimina potencia, no garantiza frenado mecánico instantáneo. Sin autenticación/TLS; uso en red local de pruebas.
 
 ## Confirmaciones y pendientes
 
@@ -105,10 +105,12 @@ Planificación de interfaz: decisiones, inventario de funcionalidades y pregunta
 
 Ajustes de traccion del 20/10/2026 (pendientes de carga y prueba fisica): [detalle y calibracion](arduino/TRACTION.md).
 
-### Perfiles de respuesta en modo experto
+### Respuesta y PWM en modo experto
 
-En Conducción → Experto → Respuesta y tracción se ajusta una curva común para avance y giro: reactiva, lineal o progresiva. Se aplica en la UI, después de la zona muerta del HOTAS y antes de enviar las órdenes. Los extremos y cero se conservan; teclado y presets al 100 % no cambian. El simulador del gráfico no conduce el rover.
+La curva del mando ofrece tres niveles discretos: Reactiva, Lineal y Progresiva. El HOTAS y las flechas usan la misma curva para el avance y el giro. Mantener una flecha aumenta el recorrido del eje hasta el máximo en aproximadamente medio segundo. Soltar todas las flechas envía una orden de parada. La rampa de PWM de las Minis se ajusta por separado.
 
-La referencia PWM a orden 40 (inicial 48) y la subida cada 50 ms (inicial 6) son borradores para la futura integración de firmware: se guardan pero no se transmiten. La referencia no es un piso fijo de PWM. No se modificó firmware ni protocolo.
+El PWM mínimo para mover el rover cargado va de 0 a 255 y parte de 20. Para cada orden, la Mini apunta al mayor entre el PWM mínimo y la potencia pedida. La aceleración es independiente, con valor inicial de 6 PWM cada 50 ms, e indica cuán rápido se alcanza esa potencia. No hay perfiles guardados ni simulación de entrada.
 
-Editar parámetros, restaurar valores o cargar/guardar un perfil detiene y desactiva HOTAS. Los perfiles se guardan en localStorage del navegador (hasta 100); guardar el mismo nombre lo reemplaza. Al abrir la UI se usa la curva lineal, sin cargar automáticamente un perfil. No incluyen asignaciones HOTAS ni zona muerta.
+Para evaluar, subir desde Arduino IDE primero ambas Minis y después el ESP8266 con los sketches de la tabla. La carga de los controladores queda a cargo del usuario. La UI habilita movimiento cuando la ESP confirma protocolo 2 en la Mini izquierda y también en la derecha cuando responde. En Experto, el estado muestra los valores de PWM mínimo y rampa que recibió la ESP8266.
+
+Con las ruedas levantadas, verificar avance, retroceso, giro, PARAR y pérdida de conexión. Después, en el suelo, probar cada curva con recorridos parciales del HOTAS, manteniendo fijos potencia, PWM mínimo y rampa. Ajustar el PWM mínimo hasta encontrar el menor valor que inicia las cuatro ruedas de forma consistente.

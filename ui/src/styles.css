@@ -1,1 +1,19 @@
 html,body{margin:0;background:#0d1726}*{box-sizing:border-box}
+
+.ui-icon {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  vertical-align: -0.15em;
+  background-color: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.icon-power { --icon: url('../node_modules/lucide-static/icons/power.svg'); }
+.icon-settings { --icon: url('../node_modules/lucide-static/icons/settings.svg'); }
+.icon-arrow-up { --icon: url('../node_modules/lucide-static/icons/arrow-up.svg'); }
+.icon-arrow-down { --icon: url('../node_modules/lucide-static/icons/arrow-down.svg'); }
+.icon-arrow-left { --icon: url('../node_modules/lucide-static/icons/arrow-left.svg'); }
+.icon-arrow-right { --icon: url('../node_modules/lucide-static/icons/arrow-right.svg'); }
+.icon-square { --icon: url('../node_modules/lucide-static/icons/square.svg'); }
+.icon-download { --icon: url('../node_modules/lucide-static/icons/download.svg'); }
